@@ -13,19 +13,21 @@ from pytorch_grad_cam.utils.image import show_cam_on_image
 from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
 
 def download_weights_if_missing():
-    """Automatically downloads model weights from Hugging Face if they don't exist locally."""
+    """Downloads weights from Hugging Face, enforcing raw file resolution."""
     os.makedirs("./model_weights", exist_ok=True)
     
     weights_files = {
-        "./model_weights/ConvNeXt_best.pth": "https://huggingface.co/darshilm007/OsteoVision-Weights/resolve/main/ConvNeXt_best.pth",
-        "./model_weights/knee_detector.pth": "https://huggingface.co/darshilm007/OsteoVision-Weights/resolve/main/knee_detector.pth"
+        "./model_weights/ConvNeXt_best.pth": "https://huggingface.co/darshilm007/OsteoVision-Weights/blob/main/ConvNeXt_best.pth",
+        "./model_weights/knee_detector.pth": "https://huggingface.co/darshilm007/OsteoVision-Weights/blob/main/knee_detector.pth"
     }
     
     for path, url in weights_files.items():
         if not os.path.exists(path):
-            print(f"Model weight missing at {path}. Downloading from Hugging Face...")
+            # Fail-safe: Auto-convert webpage URLs to raw download URLs
+            raw_url = url.replace("/blob/", "/resolve/")
+            print(f"Downloading from {raw_url}...")
             try:
-                response = requests.get(url, stream=True)
+                response = requests.get(raw_url, stream=True)
                 response.raise_for_status()
                 with open(path, "wb") as f:
                     for chunk in response.iter_content(chunk_size=8192):
@@ -37,106 +39,97 @@ def download_weights_if_missing():
 
 class OsteoVisionModel:
     def __init__(self):
-        """Initializes both models, transforms, and Grad-CAM on startup."""
-        
-        # Ensure weights are downloaded before loading into PyTorch
         download_weights_if_missing()
-
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.classes = ["normal", "osteopenia", "osteoporosis"]
-        
-        # 1. Initialize and load the Knee Detector Model (MobileNetV3)
+         
+        # 1. Initialize Knee Detector Model
         print("Loading Knee Validation Detector...")
         self.detector = timm.create_model("mobilenetv3_small_100", pretrained=False, num_classes=2)
-        try:
-            detector_weights = torch.load("./model_weights/knee_detector.pth", map_location=self.device)
-            self.detector.load_state_dict(detector_weights)
-            print("Successfully loaded knee detector weights.")
-        except FileNotFoundError:
-            print("WARNING: knee_detector.pth not found in ./model_weights/. Validation check will be skipped.")
-            self.detector = None
-            
-        if self.detector:
+        if os.path.exists("./model_weights/knee_detector.pth"):
+            self.detector.load_state_dict(torch.load(
+                "./model_weights/knee_detector.pth", 
+                map_location=self.device,
+                weights_only=False
+            ))
             self.detector.to(self.device)
             self.detector.eval()
+            print("Successfully loaded knee detector weights.")
+        else:
+            print("WARNING: knee_detector.pth not found. Validation skipped.")
+            self.detector = None
 
-        # 2. Initialize the OsteoVision ConvNeXt-Tiny Classifier
+        # 2. Initialize ConvNeXt-Tiny Classifier
         print("Loading OsteoVision Classifier...")
-        self.model = timm.create_model("convnext_tiny.fb_in22k_ft_in1k", pretrained=False, num_classes=3)
-        try:
-            checkpoint = torch.load("./model_weights/ConvNeXt_best.pth", map_location=self.device)
-            state_dict = checkpoint["model_state_dict"] if "model_state_dict" in checkpoint else checkpoint
-            self.model.load_state_dict(state_dict)
-            print("Successfully loaded ConvNeXt model weights.")
-        except FileNotFoundError:
-            print("WARNING: ConvNeXt_best.pth not found in ./model_weights/.")
-            
+        checkpoint = torch.load(
+            "./model_weights/ConvNeXt_best.pth", 
+            map_location=self.device,
+            weights_only=False
+        )
+        
+        self.classes = checkpoint.get("class_names", ["normal", "osteopenia", "osteoporosis"])
+        self.model = timm.create_model("convnext_tiny.fb_in22k_ft_in1k", pretrained=False, num_classes=len(self.classes))
+        state_dict = checkpoint["model_state_dict"] if "model_state_dict" in checkpoint else checkpoint
+        self.model.load_state_dict(state_dict)
         self.model.to(self.device)
         self.model.eval()
+        print("Successfully loaded ConvNeXt model weights.")
         
-        # 3. Define preprocessing transforms
+        # 3. Exact Colab Preprocessing
         self.transform = transforms.Compose([
             transforms.Resize((224, 224)),
             transforms.ToTensor(),
             transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
         ])
-
-        # 4. Pre-load Grad-CAM++ targeting stage 3 normalization
-        self.target_layers = [self.model.stages[-1].blocks[-1]]
-        self.cam = GradCAMPlusPlus(model=self.model, target_layers=self.target_layers)
+        
+        # 4. Target Layer (Stage 3)
+        self.target_layer = self.model.stages[3].blocks[-1]
 
     def predict(self, image_bytes: bytes) -> dict:
-        """Validates the image is a knee X-ray via MobileNetV3, then runs ConvNeXt-Tiny prediction."""
-        pil_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        orig_w, orig_h = pil_image.size
+        pil_image_orig = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        orig_w, orig_h = pil_image_orig.size
         
-        input_tensor = self.transform(pil_image).unsqueeze(0).to(self.device)
+        pil_image_224 = pil_image_orig.resize((224, 224))
+        input_tensor = self.transform(pil_image_224).unsqueeze(0).to(self.device)
         
-        # STEP 1: Run through MobileNetV3 Knee Detector Guard
         if self.detector is not None:
             with torch.no_grad():
                 detector_outputs = self.detector(input_tensor)
-                detector_probs = torch.nn.functional.softmax(detector_outputs[0], dim=0)
+                detector_probs = torch.softmax(detector_outputs, dim=1)
                 predicted_detector_idx = detector_outputs.argmax(dim=1).item()
-                detector_confidence = float(detector_probs[predicted_detector_idx].item() * 100)
+                detector_confidence = float(detector_probs[0, predicted_detector_idx].item() * 100)
             
             if predicted_detector_idx == 1 and detector_confidence > 70.0:
                 raise ValueError("The uploaded image does not appear to be a valid knee radiograph...")
 
-        # STEP 2: Run Main OsteoVision Classification & Grad-CAM++
         with torch.no_grad():
             outputs = self.model(input_tensor)
-            probabilities = torch.nn.functional.softmax(outputs[0], dim=0)
-            confidence, predicted_idx = torch.max(probabilities, 0)
+            probabilities = torch.softmax(outputs, dim=1)
+            predicted_idx = outputs.argmax(dim=1).item()
             
-        predicted_class = self.classes[predicted_idx.item()]
-        confidence_pct = float(round(confidence.item() * 100, 2))
+        predicted_class = self.classes[predicted_idx]
+        confidence_pct = float(round(probabilities[0, predicted_idx].item() * 100, 2))
         
-        # Generate the Grad-CAM++ heatmap
-        targets = [ClassifierOutputTarget(predicted_idx.item())]
-        grayscale_cam_224 = self.cam(input_tensor=input_tensor, targets=targets, aug_smooth=True)[0]
+        targets = [ClassifierOutputTarget(predicted_idx)]
+        with GradCAMPlusPlus(model=self.model, target_layers=[self.target_layer]) as cam:
+            grayscale_cam_224 = cam(input_tensor=input_tensor, targets=targets, aug_smooth=False)[0]
         
-        # Resize heatmap back to the original image dimensions
-        cam_resized = cv2.resize(grayscale_cam_224, (orig_w, orig_h))
-        rgb_original = np.asarray(pil_image).astype(np.float32) / 255.0
-        
-        visualization = show_cam_on_image(rgb_original, cam_resized, use_rgb=True)
+        grayscale_cam_orig = cv2.resize(grayscale_cam_224, (orig_w, orig_h))
+        rgb_original = np.asarray(pil_image_orig).astype(np.float32) / 255.0
+        visualization = show_cam_on_image(rgb_original, grayscale_cam_orig, use_rgb=True)
         
         heatmap_pil = Image.fromarray(visualization)
         buffered = io.BytesIO()
-        heatmap_pil.save(buffered, format="JPEG")
+        heatmap_pil.save(buffered, format="JPEG", quality=100)
         heatmap_base64 = base64.b64encode(buffered.getvalue()).decode("utf-8")
         
-        # Convert the tensor probabilities to a list
-        probs_list = probabilities.tolist()
+        probs_dict = {
+            self.classes[i].lower(): float(round(probabilities[0, i].item() * 100, 2))
+            for i in range(len(self.classes))
+        }
 
         return {
             "prediction": predicted_class,
             "confidence": confidence_pct,
-            "class_probabilities": {
-                "normal": float(round(probs_list[0] * 100, 2)),
-                "osteopenia": float(round(probs_list[1] * 100, 2)),
-                "osteoporosis": float(round(probs_list[2] * 100, 2))
-            },
+            "class_probabilities": probs_dict,
             "heatmap_base64": heatmap_base64
         }

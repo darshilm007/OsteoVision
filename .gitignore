@@ -19,3 +19,4 @@ build/
 # OS Files
 .DS_Store
 Thumbs.db
+backend/model_weights/*.pth
