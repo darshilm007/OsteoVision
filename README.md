@@ -1,18 +1,15 @@
-
 # 🦴 OsteoVision
 ### Explainable AI for Knee X-Ray Classification
 
-OsteoVision is an academic AI project that uses deep learning to classify knee X-ray images into **Normal, Osteopenia, and Osteoporosis** categories.
+OsteoVision is an academic deep learning project designed to classify knee X-ray images into three categories: **Normal, Osteopenia, and Osteoporosis**.
 
-It combines **ConvNeXt-Tiny** for image classification and **Grad-CAM** for visual explanations, presenting predictions through a web-based application.
+The system combines **ConvNeXt-Tiny** for image classification with **Grad-CAM** for visual explainability, presenting predictions through a web-based application.
 
-The goal is to make AI-generated predictions easier to understand by showing not only *what* the model predicts, but also *which image regions influenced its prediction*.
+Its primary objective is to improve the interpretability of AI-based predictions by highlighting the image regions that influence the model's classification.
 
 ---
 
 ## 📸 Application Preview
-
-<!-- Replace these paths with your actual website screenshots -->
 
 | Website Interface | Prediction Result |
 |---|---|
@@ -20,22 +17,22 @@ The goal is to make AI-generated predictions easier to understand by showing not
 
 ---
 
-## ✨ What It Does
+## ✨ Key Features
 
-- 🩻 Classifies knee X-rays into three categories.
-- 🧠 Uses a deep learning model based on ConvNeXt-Tiny.
-- 📊 Displays prediction confidence.
+- 🩻 Classifies knee X-ray images into three categories.
+- 🧠 Uses a deep learning architecture based on ConvNeXt-Tiny.
+- 📊 Displays prediction confidence scores.
 - 🔥 Generates Grad-CAM heatmaps to visualize influential image regions.
 - ⚠️ Presents risk-related information based on application logic.
 - 📄 Generates downloadable PDF reports.
 
 ---
 
-## 🔬 From Dataset to Prediction
+## 🔬 Project Workflow
 
-**1. Dataset Preparation**
+### 1. Dataset Preparation
 
-Worked with a preprocessed dataset of 1,548 knee X-ray images across three classes.
+The project uses a preprocessed dataset containing 1,548 knee X-ray images across three classes.
 
 | Class | Images |
 |---|---:|
@@ -44,43 +41,61 @@ Worked with a preprocessed dataset of 1,548 knee X-ray images across three class
 | Osteoporosis | 407 |
 | **Total** | **1,548** |
 
-Images were prepared through resizing, RGB conversion, normalization, augmentation, and duplicate handling.
+Data preparation includes resizing, RGB conversion, normalization, augmentation, and duplicate handling.
 
-**2. Model Development**
+### 2. Model Development
 
-Explored three architectures:
+Three deep learning architectures were explored:
 
 - DenseNet-121
 - ConvNeXt-Tiny
 - ConvNeXtV2-Tiny
 
-ConvNeXt-Tiny was selected based on evaluation performance.
+ConvNeXt-Tiny was selected based on its evaluation performance.
 
-**3. Explainability**
+### 3. Explainable AI
 
-Integrated Grad-CAM to generate heatmaps showing image regions that influenced the model's predictions.
+Grad-CAM is integrated to generate visual heatmaps highlighting image regions that influence the model's predictions.
 
-**4. Web Application**
+### 4. Web Application
 
-Connected the model inference workflow to a web interface built with React and Vite, with a FastAPI backend.
+The trained model's inference workflow is integrated into a web-based application using React and Vite, supported by a FastAPI backend.
 
 ---
 
-## 📊 Model Results
+## 📊 Model Performance
 
-| Metric | ConvNeXt-Tiny |
+| Evaluation Metric | ConvNeXt-Tiny |
 |---|---:|
 | Test Accuracy | **84.81%** |
 | F1-Score | **83.55%** |
 | ROC-AUC | **93.21%** |
 
-These are the reported results from the project's model evaluation. They do not establish clinical diagnostic accuracy.
+These metrics represent the model's reported performance on the project's evaluation dataset and do not establish clinical diagnostic accuracy.
 
 ---
 
-## 🛠️ Tech Stack
+## 🛠️ Technology Stack
 
-**Python · PyTorch · ConvNeXt-Tiny · Grad-CAM · FastAPI · React · Vite · torchvision · Pillow · Hugging Face**
+**Programming & Machine Learning**
+- Python
+- PyTorch
+- torchvision
+- Pillow
+
+**Deep Learning & Explainability**
+- ConvNeXt-Tiny
+- Grad-CAM
+
+**Backend**
+- FastAPI
+
+**Frontend**
+- React
+- Vite
+
+**Model & Deployment Resources**
+- Hugging Face
 
 ---
 
@@ -106,18 +121,21 @@ Results + PDF Report
 
 ---
 
-## 👨‍💻 Project Information
+## 🚀 Application Status
 
-- **Project:** Academic team project
-- **Domain:** Deep Learning, Computer Vision, Explainable AI
-- **My Role:** Team leadership and machine learning development
-- **Application Status:** Frontend deployed; backend runs in the configured local environment.
+- Frontend: Deployed
+- Backend: Runs in the configured local environment.
+- Model: Trained and evaluated.
+- Explainability: Grad-CAM integrated.
+- PDF Reporting: Implemented.
 
 ---
 
 ## ⚠️ Disclaimer
 
-OsteoVision is an academic and research project, not a clinically validated diagnostic system. Its predictions and heatmaps may be inaccurate and must not be used for medical diagnosis or treatment decisions. Medical images should be interpreted by qualified healthcare professionals.
+OsteoVision is an academic and research project, not a clinically validated diagnostic system. Its predictions and visual explanations may be inaccurate and must not be used for medical diagnosis or treatment decisions.
+
+All medical images should be interpreted by qualified healthcare professionals.
 
 ---
 
